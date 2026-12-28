@@ -40,7 +40,7 @@ jobs:
         with:
           bun-version-file: package.json
 
-      - name: Resolve version
+     - name: Resolve version
         id: version
         shell: pwsh
         env:
@@ -62,10 +62,10 @@ jobs:
           } else {
             $tag = "v$version"
           }
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "LARPCODE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "LARPCODE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$version" -Encoding utf8
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$tag" -Encoding utf8
+          Add-Content -Path $env:GITHUB_ENV -Value "LARPCODE_VERSION=$version" -Encoding utf8
+          Add-Content -Path $env:GITHUB_ENV -Value "LARPCODE_TAG=$tag" -Encoding utf8
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
