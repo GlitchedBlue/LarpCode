@@ -50,22 +50,22 @@ jobs:
           $version = (Get-Content VERSION -Raw).Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must be semver-like, got '$version'" }
           if ($env:GITHUB_REF_TYPE -eq "tag") {
-            $tag =$env:GITHUB_REF_NAME
+            $tag = $env:GITHUB_REF_NAME
             if ($env:GITHUB_REF_NAME -ne "v$version") {
               throw "tag $env:GITHUB_REF_NAME does not match VERSION v$version"
             }
           } elseif ($env:EVENT_NAME -eq "workflow_dispatch" -and $env:INPUT_TAG) {
-            $tag =$env:INPUT_TAG
+            $tag = $env:INPUT_TAG
             if ($env:INPUT_TAG -ne "v$version") {
               throw "input tag '$env:INPUT_TAG' does not match VERSION v$version"
             }
           } else {
             $tag = "v$version"
           }
-          "version=$version" \vert{} Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "tag=$tag" \vert{} Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "LARPCODE_VERSION=$version" \vert{} Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "LARPCODE_TAG=$tag" \vert{} Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "LARPCODE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "LARPCODE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -106,9 +106,9 @@ jobs:
             "packages/cli/dist-cli/cli-windows-x64-baseline/bin/opencode.exe",
             "packages/desktop/resources/opencode-cli.exe"
           )
-          foreach ($target in$targets) {
-            $reported = (&$target --version | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0 -or $reported -ne$expected) {
+          foreach ($target in $targets) {
+            $reported = (& $target --version | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $reported -ne $expected) {
               throw "$target reported '$reported', expected '$expected'"
             }
           }
@@ -120,5 +120,60 @@ jobs:
             "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
             "C:\Program Files\Inno Setup 6\ISCC.exe"
           )
-          $iscc = $candidates \vert{} Where-Object { Test-Path$_ } | Select-Object -First 1
-          if (-not $iscc) { choco install innosetup --no-progress -y $
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe not found after installing Inno Setup 6" }
+          $env:ISCC = $iscc
+          bun run script/stage-installer.ts
+
+      - name: Assemble release assets
+        env:
+          LARPCODE_REQUIRE_LINUX_CLI: "0"
+        run: bun run script/release-assets.ts
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/release
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist/release
+
+      - name: Verify checksums
+        working-directory: dist/release
+        run: sha256sum -c SHA256SUMS
+
+      - name: Publish draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: LarpCode ${{ needs.build.outputs.version }}
+          draft: true
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          files: |
+            dist/release/LarpCode-Setup.exe
+            dist/release/larpcode.exe
+            dist/release/install-cli.ps1
+            dist/release/install-cli.sh
+            dist/release/cli.json
+            dist/release/LarpCode-${{ needs.build.outputs.version }}-source.zip
+            dist/release/update.json
+            dist/release/SHA256SUMS
