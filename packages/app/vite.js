@@ -4,6 +4,7 @@ import solidPlugin from "vite-plugin-solid"
 import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath } from "url"
 
+
 const theme = fileURLToPath(new URL("./public/lc-theme-preload.js", import.meta.url))
 
 const themeScript = readFileSync(theme, "utf8")
